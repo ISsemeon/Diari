@@ -14,3 +14,10 @@ def get(name: str) -> str | None:
 
 def put(name: str, value: str) -> None:
     keyring.set_password(SERVICE, name, value)
+
+
+def delete(name: str) -> None:
+    try:
+        keyring.delete_password(SERVICE, name)
+    except keyring.errors.PasswordDeleteError:
+        pass

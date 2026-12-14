@@ -3,10 +3,11 @@
 Секреты уходят в Windows Credential Manager. В config.env — только id канала и папка.
 """
 import asyncio
-import getpass
+import re
 from pathlib import Path
 
 from telethon import TelegramClient
+from telethon.errors import ApiIdInvalidError
 from telethon.sessions import StringSession
 from telethon.tl.types import Channel
 
@@ -25,7 +26,11 @@ def ask_keys() -> tuple[int, str]:
         if api_id.isdigit():
             break
         print("  нужно число")
-    api_hash = getpass.getpass("api_hash (ввод скрыт, вставь правой кнопкой мыши и Enter): ").strip()
+    while True:
+        api_hash = input("api_hash (вставь правой кнопкой мыши и Enter): ").strip().lower()
+        if re.fullmatch(r"[0-9a-f]{32}", api_hash):
+            break
+        print(f"  api_hash — это 32 символа (цифры и буквы a-f), а вставилось {len(api_hash)}. Скопируй ещё раз.")
     ss.put("api_id", api_id)
     ss.put("api_hash", api_hash)
     return int(api_id), api_hash
@@ -67,7 +72,15 @@ async def login_and_pick(api_id: int, api_hash: str):
 
 def main() -> None:
     api_id, api_hash = ask_keys()
-    ch = asyncio.run(login_and_pick(api_id, api_hash))
+    try:
+        ch = asyncio.run(login_and_pick(api_id, api_hash))
+    except ApiIdInvalidError:
+        for k in ("api_id", "api_hash"):
+            ss.delete(k)
+        print("\nTelegram не принял ключи: api_id и api_hash не подходят друг к другу.\n"
+              "Открой my.telegram.org → API development tools, скопируй оба ещё раз\n"
+              "с одной страницы и запусти setup.bat заново.")
+        return
     if ch is None:
         return
     folder = ask_folder()
