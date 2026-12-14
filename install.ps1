@@ -51,7 +51,7 @@ if ($gpu) {
 if ($LASTEXITCODE -ne 0) { Write-Host "Ошибка установки torch" -ForegroundColor Red; exit 1 }
 
 Write-Host "4/5 Ставлю Whisper, Telegram-клиент, ffmpeg…"
-& $vpy -m pip install openai-whisper telethon keyring imageio-ffmpeg
+& $vpy -m pip install openai-whisper telethon keyring imageio-ffmpeg qrcode
 if ($LASTEXITCODE -ne 0) { Write-Host "Ошибка установки библиотек" -ForegroundColor Red; exit 1 }
 & $vpy -c "import imageio_ffmpeg, shutil, sys, os; shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), os.path.join(os.path.dirname(sys.executable), 'ffmpeg.exe'))"
 

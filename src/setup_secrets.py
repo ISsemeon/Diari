@@ -4,10 +4,12 @@
 """
 import asyncio
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 from telethon import TelegramClient
-from telethon.errors import ApiIdInvalidError
+from telethon.errors import (ApiIdInvalidError, PasswordHashInvalidError,
+                             PhoneCodeInvalidError, SessionPasswordNeededError)
 from telethon.sessions import StringSession
 from telethon.tl.types import Channel
 
@@ -47,10 +49,63 @@ def ask_folder() -> Path:
     return path
 
 
+async def _password(client) -> None:
+    while True:
+        try:
+            await client.sign_in(password=input("Пароль двухэтапной проверки Telegram: ").strip())
+            return
+        except PasswordHashInvalidError:
+            print("  неверный пароль")
+
+
+async def login_qr(client) -> bool:
+    try:
+        import qrcode
+    except ImportError:
+        return False
+    print("\nВход по QR: на телефоне Telegram → Настройки → Устройства → Подключить устройство,\n"
+          "и наведи камеру на квадрат ниже. Если не влезает — разверни окно на весь экран.")
+    qr = await client.qr_login()
+    while True:
+        q = qrcode.QRCode(border=1)
+        q.add_data(qr.url)
+        q.print_ascii(invert=True)
+        try:
+            await qr.wait(timeout=max(5, (qr.expires - datetime.now(timezone.utc)).total_seconds()))
+            return True
+        except asyncio.TimeoutError:
+            print("QR устарел, вот новый:")
+            await qr.recreate()
+        except SessionPasswordNeededError:
+            await _password(client)
+            return True
+
+
+async def login_phone(client) -> bool:
+    phone = input("\nНомер телефона с кодом страны (+7…/+39…): ").strip()
+    sent = await client.send_code_request(phone)
+    if not sent.phone_code_hash:
+        print(f"Telegram не дал войти по коду ({type(sent.type).__name__}). Попробуй вход по QR.")
+        return False
+    while True:
+        code = input("Код из Telegram: ").strip()
+        try:
+            await client.sign_in(phone, code, phone_code_hash=sent.phone_code_hash)
+            return True
+        except PhoneCodeInvalidError:
+            print("  неверный код")
+        except SessionPasswordNeededError:
+            await _password(client)
+            return True
+
+
 async def login_and_pick(api_id: int, api_hash: str):
     client = TelegramClient(StringSession(), api_id, api_hash)
-    print("\nВход в Telegram: номер в формате +7…/+39…, потом код, который придёт в Telegram.")
-    await client.start()
+    await client.connect()
+    ok = await login_qr(client) or await login_phone(client)
+    if not ok:
+        await client.disconnect()
+        return None
     ss.put("session", client.session.save())
     me = await client.get_me()
     print(f"\nВошла/вошёл как: {me.first_name}")
